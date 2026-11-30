@@ -1,6 +1,6 @@
 // Versão do sistema. A cada publicação nova: soma 0,01 em APP_VERSION
 // (1.00 -> 1.01 -> 1.02...) e acrescenta uma entrada NO TOPO de CHANGELOG.
-export const APP_VERSION = "1.14";
+export const APP_VERSION = "1.15";
 
 export interface ChangelogEntry {
   version: string;
@@ -9,6 +9,20 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: "1.15",
+    date: "2026-11-30",
+    notes: [
+      "App do motorista: novo módulo Documentos com os PDFs da empresa (procedimentos, fichas, licenças), lidos dentro do app e guardados no celular para abrir sem internet. O Admin cadastra em Administração > Documentos dos motoristas, com validade opcional: documento vencido sai do app sozinho e a tela avisa os vencidos e os que vencem em 30 dias.",
+      "KM Btech: os XML de CT-e enviados pelo ERP ao Gmail entram sozinhos (a cada 15 minutos) na viagem em aberto da placa, só os da Btech, com a aba CT-e para os que não encaixaram; a nova viagem cria a carga na Programação com a ordem de embarque e se liga à carga que já existe.",
+      "KM Btech spot: frete previsto = piso ANTT + acréscimo (10%, editável em Ajustes), novos equipamentos (Truck 3 eixos, Carreta 5 eixos 23 t e Carreta 6 eixos 35 t), viagem aberta até a volta e fechada pelo odômetro, e lançamento sem entregas (entram pelos CT-e).",
+      "Cotação: botão Calcular pedágio pela WikiRota, com as praças e a rota detalhada no mapa (consulta guardada por 30 dias).",
+      "Programação: Mapa da frota com a posição atual dos veículos (rastreadores pela A52), tela de Disponibilidade de motoristas, caminhões e carretas, visualização em quadro (coluna por cliente) e placas no estilo Mercosul.",
+      "Comprovantes: a equipe anexa o comprovante quando o motorista não lançou e corrige peso, NF, CT-e e cliente; rascunho no celular e foto pela galeria no comprovante e no check-list diário.",
+      "Abastecimento: média calculada de tanque cheio a tanque cheio (os parciais somam no próximo) e destaque das médias fora do normal.",
+      "Janelas só fecham pelos botões ou Esc (não mais ao clicar fora).",
+    ],
+  },
   {
     version: "1.14",
     date: "2026-11-06",
