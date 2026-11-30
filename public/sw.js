@@ -4,7 +4,9 @@
 //   - arquivos do app (/_next/static, ícones, fontes): guardados na primeira vez
 //     e reaproveitados (nunca mudam, o nome muda a cada versão);
 //   - a última versão das telas /motorista/* e /login: tenta a rede primeiro e só
-//     usa a cópia se a rede falhar ou demorar demais.
+//     usa a cópia se a rede falhar ou demorar demais;
+//   - os PDFs dos documentos dos motoristas (/motorista/documentos/arquivo/<id>?v=):
+//     guardados na primeira vez; uma versão nova do arquivo muda o ?v= e é baixada.
 // O que ele NUNCA guarda: chamadas ao servidor de dados (outro endereço), /api e
 // nada de outras áreas. As telas são montadas no celular com os dados de apoio
 // guardados em outro lugar (IndexedDB), não aqui.
@@ -12,6 +14,7 @@
 const VERSION = "v2";
 const STATIC_CACHE = `cotaflow-static-${VERSION}`;
 const PAGES_CACHE = `cotaflow-pages-${VERSION}`;
+const DOCS_CACHE = "cotaflow-docs-v1"; // mesmo nome em src/lib/driverDocs.ts
 const NETWORK_TIMEOUT_MS = 5000;
 const MAX_STATIC_ENTRIES = 400;
 
@@ -20,7 +23,7 @@ self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
-      const keep = new Set([STATIC_CACHE, PAGES_CACHE]);
+      const keep = new Set([STATIC_CACHE, PAGES_CACHE, DOCS_CACHE]);
       for (const name of await caches.keys()) {
         if (name.startsWith("cotaflow-") && !keep.has(name)) await caches.delete(name);
       }
@@ -81,6 +84,29 @@ async function networkFirstPage(request, url) {
   }
 }
 
+// PDF dos documentos: a mesma versão (?v=) vem do celular; sem internet, vale a última guardada.
+async function docFile(request, url) {
+  const cache = await caches.open(DOCS_CACHE);
+  const hit = await cache.match(request);
+  if (hit) return hit;
+  try {
+    const res = await fetch(request);
+    if (res.ok && res.status === 200 && !res.redirected) {
+      // Versões antigas do mesmo documento saem do celular.
+      for (const k of await cache.keys()) if (new URL(k.url).pathname === url.pathname) await cache.delete(k);
+      await cache.put(request, res.clone());
+    }
+    return res;
+  } catch {
+    const old = await cache.match(request, { ignoreSearch: true });
+    if (old) return old;
+    return new Response("Sem internet e este documento ainda não foi guardado no celular.", {
+      status: 503,
+      headers: { "content-type": "text/plain; charset=utf-8" },
+    });
+  }
+}
+
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.method !== "GET") return;
@@ -91,6 +117,10 @@ self.addEventListener("fetch", (event) => {
   // que cai no caso de tela abaixo.
   if (request.headers.get("RSC") || url.searchParams.has("_rsc")) return;
 
+  if (url.pathname.startsWith("/motorista/documentos/arquivo/")) {
+    event.respondWith(docFile(request, url));
+    return;
+  }
   if (isStaticPath(url.pathname)) {
     event.respondWith(cacheFirst(request));
     return;

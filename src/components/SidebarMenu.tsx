@@ -112,7 +112,10 @@ export const NAV: NavEntry[] = [
     key: "admin",
     label: "Administração",
     icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21v-1a7 7 0 0 1 14 0v1M19 8v6M22 11h-6",
-    items: [{ href: "/usuarios", label: "Usuários", adminOnly: true }],
+    items: [
+      { href: "/usuarios", label: "Usuários", adminOnly: true },
+      { href: "/documentos-motoristas", label: "Documentos dos motoristas", adminOnly: true },
+    ],
   },
 ];
 

@@ -198,6 +198,18 @@ export default function MotoristaHome() {
           <span className="text-sm font-semibold text-navy-900">Abastecimento</span>
           <span className="text-xs text-navy-500">Diesel e ARLA</span>
         </Link>
+        <Link
+          href="/motorista/documentos"
+          className="col-span-2 flex items-center gap-3 rounded-xl border border-navy-200 bg-white p-4 text-left shadow-sm transition-colors hover:border-brand-500"
+        >
+          <span className="text-2xl" aria-hidden="true">
+            📁
+          </span>
+          <span>
+            <span className="block text-sm font-semibold text-navy-900">Documentos</span>
+            <span className="block text-xs text-navy-500">Procedimentos e documentos em PDF, também sem internet</span>
+          </span>
+        </Link>
       </div>
 
       <OutboxPanel />
