@@ -8,12 +8,18 @@ import { APP_VERSION } from "@/lib/version";
 
 export default function LoginPage() {
   const [expired, setExpired] = useState(false);
+  // Celular que ainda não abriu pelo ícone: mostra o link de instalação.
+  const [showInstall, setShowInstall] = useState(false);
 
   useEffect(() => {
     queueMicrotask(() => {
       setExpired(
         new URLSearchParams(window.location.search).get("sessao") === "expirada"
       );
+      const standalone =
+        window.matchMedia("(display-mode: standalone)").matches ||
+        (navigator as Navigator & { standalone?: boolean }).standalone === true;
+      setShowInstall(!standalone && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent));
     });
   }, []);
 
@@ -42,7 +48,14 @@ export default function LoginPage() {
           )}
 
           <LoginForm />
-          <p className="mt-10 text-center text-xs text-navy-500">
+          {showInstall && (
+            <p className="mt-8 text-center text-sm">
+              <a href="/instalar" className="font-medium text-brand-700 underline">
+                Instalar o CotaFlow no celular
+              </a>
+            </p>
+          )}
+          <p className={`${showInstall ? "mt-4" : "mt-10"} text-center text-xs text-navy-500`}>
             CotaFlow v{APP_VERSION}
           </p>
         </div>

@@ -49,6 +49,10 @@ export async function proxy(request: NextRequest) {
   // código do link, via função do banco.
   if (pathname.startsWith("/proposta/")) return response;
 
+  // Página de instalação do app no celular (link do manual e do WhatsApp):
+  // aberta sem login, não mostra dado nenhum.
+  if (pathname === "/instalar") return response;
+
   if (!user && !isLogin) {
     if (pathname.startsWith("/api/")) {
       return Response.json({ error: "Não autenticado." }, { status: 401 });
