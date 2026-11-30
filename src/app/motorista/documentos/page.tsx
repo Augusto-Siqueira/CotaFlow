@@ -13,14 +13,26 @@ import { DOCS_CACHE, DRIVER_DOC_COLUMNS, docFileUrl, fmtSize, validityLabel, val
 // Documentos para os motoristas (PDF). Com sinal, o app baixa todos para o
 // celular (o service worker guarda), e eles abrem depois mesmo sem internet.
 
+// Ícone de arquivo PDF (folha com a dobra e a faixa vermelha "PDF").
+function PdfIcon() {
+  return (
+    <svg viewBox="0 0 40 48" className="h-11 w-9 shrink-0" aria-hidden="true">
+      <path d="M6 1h20l11 11v31a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V5a4 4 0 0 1 4-4z" fill="#fff" stroke="#cbd5e1" strokeWidth="1.5" />
+      <path d="M26 1v8a3 3 0 0 0 3 3h8" fill="#e2e8f0" stroke="#cbd5e1" strokeWidth="1.5" strokeLinejoin="round" />
+      <rect x="0" y="25" width="30" height="14" rx="3" fill="#dc2626" />
+      <text x="15" y="35.5" textAnchor="middle" fontSize="10" fontWeight="700" fill="#fff" fontFamily="Arial, Helvetica, sans-serif">
+        PDF
+      </text>
+    </svg>
+  );
+}
+
 export default function DocumentosMotoristaPage() {
   const { user, isDriver, loading: authLoading } = useAuth();
   const { offline } = useOffline();
   const [docs, setDocs] = useState<DriverDocument[] | null>(null);
   const [stale, setStale] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState<Record<string, boolean>>({});
-  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!user || !isDriver) return;
@@ -41,22 +53,13 @@ export default function DocumentosMotoristaPage() {
     };
   }, [user, isDriver]);
 
-  // Guarda os PDFs no celular (com sinal) e marca os que já estão guardados.
+  // Com sinal, deixa os PDFs, a tela de leitura e o pdf.js no cache do app
+  // (service worker), para abrirem sem internet. Sem aviso na tela.
   useEffect(() => {
-    if (!docs?.length || typeof caches === "undefined") return;
+    if (!docs?.length || typeof caches === "undefined" || offline || !navigator.serviceWorker?.controller) return;
     let cancel = false;
     (async () => {
       const cache = await caches.open(DOCS_CACHE);
-      const has = async (d: DriverDocument) => Boolean(await cache.match(new URL(docFileUrl(d), location.origin).toString()));
-      const mark = async () => {
-        const m: Record<string, boolean> = {};
-        for (const d of docs) m[d.id] = await has(d);
-        if (!cancel) setSaved(m);
-      };
-      await mark();
-      if (offline || !navigator.serviceWorker?.controller) return;
-      setSaving(true);
-      // Deixa a tela de leitura e o pdf.js guardados no celular, para abrir sem internet.
       await Promise.all([
         fetch("/motorista/documentos/ver").catch(() => null),
         loadPdfjs().catch(() => null),
@@ -64,10 +67,9 @@ export default function DocumentosMotoristaPage() {
       ]);
       for (const d of docs) {
         if (cancel) break;
-        if (!(await has(d))) await fetch(docFileUrl(d)).catch(() => null);
+        const url = new URL(docFileUrl(d), location.origin).toString();
+        if (!(await cache.match(url))) await fetch(url).catch(() => null);
       }
-      if (!cancel) setSaving(false);
-      await mark();
     })();
     return () => {
       cancel = true;
@@ -90,8 +92,8 @@ export default function DocumentosMotoristaPage() {
         Voltar
       </ButtonLink>
       <h1 className="mt-4 text-xl font-semibold text-navy-900">Documentos</h1>
-      <p className="text-sm text-navy-500">Toque para abrir. Os documentos ficam guardados no celular e abrem mesmo sem internet.</p>
-      {stale && <p className="mt-2 text-xs text-amber-700">Dados guardados no celular ({agoLabel(stale)}).</p>}
+      <p className="text-sm text-navy-500">Toque para abrir. Os documentos abrem mesmo sem internet.</p>
+      {stale && <p className="mt-2 text-xs text-amber-700">Sem internet: lista atualizada {agoLabel(stale)}.</p>}
       {error && (
         <div role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
           Não foi possível carregar os documentos ({error}).
@@ -110,11 +112,9 @@ export default function DocumentosMotoristaPage() {
               <li key={d.id}>
                 <Link
                   href={`/motorista/documentos/ver?id=${d.id}`}
-                  className="flex items-start gap-3 rounded-xl border border-navy-200 bg-white p-4 shadow-sm transition-colors hover:border-brand-500"
+                  className="flex items-center gap-3 rounded-xl border border-navy-200 bg-white p-4 shadow-sm transition-colors hover:border-brand-500"
                 >
-                  <span className="mt-0.5 text-2xl" aria-hidden="true">
-                    📄
-                  </span>
+                  <PdfIcon />
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-semibold text-navy-900">{d.title}</span>
                     {d.description && <span className="mt-0.5 block text-xs text-navy-600">{d.description}</span>}
@@ -125,11 +125,6 @@ export default function DocumentosMotoristaPage() {
                         </span>
                       )}
                       {d.file_size ? <span className="text-navy-500">{fmtSize(d.file_size)}</span> : null}
-                      {saved[d.id] ? (
-                        <span className="font-medium text-brand-700">✓ no celular</span>
-                      ) : saving ? (
-                        <span className="text-navy-500">guardando no celular...</span>
-                      ) : null}
                     </span>
                   </span>
                 </Link>
