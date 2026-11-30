@@ -7,7 +7,6 @@ import { AuthProvider } from "@/lib/auth";
 import { FeedbackProvider } from "@/components/Feedback";
 import { THEME_INIT_SCRIPT } from "@/components/ThemeToggle";
 import { RegisterServiceWorker } from "@/components/RegisterServiceWorker";
-import { INSTALL_PROMPT_SCRIPT } from "@/lib/installApp";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
   variable: "--font-sans",
@@ -35,7 +34,6 @@ export default function RootLayout({
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
-        <script dangerouslySetInnerHTML={{ __html: INSTALL_PROMPT_SCRIPT }} />
       </head>
       <body className="min-h-full flex flex-col bg-navy-50 text-navy-900">
         <RegisterServiceWorker />

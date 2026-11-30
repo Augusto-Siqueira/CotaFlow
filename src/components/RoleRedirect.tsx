@@ -18,17 +18,16 @@ export function RoleRedirect() {
     if (
       isDriver &&
       !pathname.startsWith("/motorista") &&
-      pathname !== "/login" &&
-      pathname !== "/instalar"
+      pathname !== "/login"
     ) {
       router.replace("/motorista");
     }
     // Cliente externo só usa o portal de comprovantes.
-    if (isPortalClient && !pathname.startsWith("/portal") && pathname !== "/login" && pathname !== "/instalar") {
+    if (isPortalClient && !pathname.startsWith("/portal") && pathname !== "/login") {
       router.replace("/portal");
     }
     // Funcionário da base só usa os check-lists mensais.
-    if (isInspector && !pathname.startsWith("/checklist-mensal") && pathname !== "/login" && pathname !== "/instalar") {
+    if (isInspector && !pathname.startsWith("/checklist-mensal") && pathname !== "/login") {
       router.replace("/checklist-mensal");
     }
   }, [isDriver, isPortalClient, isInspector, pathname, router]);

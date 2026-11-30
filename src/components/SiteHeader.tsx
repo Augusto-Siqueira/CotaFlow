@@ -42,7 +42,7 @@ export function SiteHeader() {
     window.location.assign("/login");
   }
 
-  if (pathname === "/login" || pathname === "/instalar" || pathname.startsWith("/proposta/")) return null;
+  if (pathname === "/login" || pathname.startsWith("/proposta/")) return null;
 
   const title = currentPageTitle(pathname);
 
