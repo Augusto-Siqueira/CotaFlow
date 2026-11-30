@@ -16,6 +16,10 @@ import {
   formatKm,
   formatLiters,
   formatMoney,
+  averageOutOfRange,
+  AVERAGE_MAX,
+  AVERAGE_MIN,
+  fuelIntervals,
   fuelKmDeltas,
   maskDecimalInput,
   maskIntegerInput,
@@ -120,6 +124,13 @@ export default function AbastecimentoPage() {
   // Km rodado entre abastecimentos de diesel (mesmo método do dashboard).
   const kmDeltas = useMemo(
     () => fuelKmDeltas((entries ?? []).filter((e) => e.fuel_type === "diesel")),
+    [entries]
+  );
+
+  // Média por tanque cheio: em cada tanque cheio, km desde o tanque cheio
+  // anterior ÷ todos os litros colocados nesse intervalo (parciais incluídos).
+  const intervals = useMemo(
+    () => fuelIntervals((entries ?? []).filter((e) => e.fuel_type === "diesel")),
     [entries]
   );
 
@@ -274,7 +285,7 @@ export default function AbastecimentoPage() {
   }
 
   function exportCsv() {
-    const head = ["Data", "Placa", "Motorista", "Combustível", "Local", "R$/litro", "Litros", "Total R$", "Km", "Tanque cheio", "Km rodado", "Média km/l", "Observação"];
+    const head = ["Data", "Placa", "Motorista", "Combustível", "Local", "R$/litro", "Litros", "Total R$", "Km", "Tanque cheio", "Km desde o tanque cheio anterior", "Litros no intervalo", "Média km/l", "Observação"];
     const num = (n: number | null | undefined, d = 2) => (n === null || n === undefined ? "" : Number(n).toFixed(d).replace(".", ","));
     const lines = rows.map((e) => [
       fmtWhen(e.fueled_at),
@@ -287,8 +298,13 @@ export default function AbastecimentoPage() {
       e.price_per_liter ? num(Number(e.price_per_liter) * Number(e.liters)) : "",
       String(e.odometer_km),
       e.full_tank ? "Sim" : "Não",
-      e.fuel_type === "diesel" ? String(kmDeltas.get(e.id) ?? 0) : "",
-      e.fuel_type === "diesel" && (kmDeltas.get(e.id) ?? 0) > 0 ? num((kmDeltas.get(e.id) ?? 0) / Number(e.liters)) : "",
+      intervals.get(e.id) ? String(intervals.get(e.id)!.km) : "",
+      intervals.get(e.id) ? num(intervals.get(e.id)!.liters) : "",
+      intervals.get(e.id)
+        ? num(intervals.get(e.id)!.km / intervals.get(e.id)!.liters)
+        : e.fuel_type === "diesel" && !e.full_tank
+          ? "parcial"
+          : "",
       (e.notes ?? "").replace(/\s+/g, " "),
     ]);
     const csv = [head, ...lines].map((l) => l.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(";")).join("\r\n");
@@ -359,16 +375,28 @@ export default function AbastecimentoPage() {
       header: "Média",
       mobile: "field",
       cell: (e) => {
-        const ran = kmDeltas.get(e.id) ?? 0;
-        return e.fuel_type === "diesel" && ran > 0 && Number(e.liters) > 0 ? (
+        if (e.fuel_type !== "diesel") return "—";
+        if (!e.full_tank)
+          return (
+            <span className="text-navy-500" title="Tanque não completado: os litros entram na média do próximo tanque cheio.">
+              parcial
+            </span>
+          );
+        const it = intervals.get(e.id);
+        if (!it) return <span title="Sem tanque cheio anterior desta placa para comparar.">—</span>;
+        const avg = it.km / it.liters;
+        const how = `${formatKm(it.km)} km desde o tanque cheio de ${fmtWhen(it.fromAt)} ÷ ${formatLiters(it.liters)} L${it.count > 1 ? ` (${it.count} abastecimentos)` : ""}`;
+        return averageOutOfRange(avg) ? (
           <span
-            className="font-medium text-navy-900"
-            title={`${formatKm(ran)} km desde o abastecimento anterior desta placa ÷ ${formatLiters(e.liters)} L deste abastecimento`}
+            className="rounded bg-amber-100 px-1.5 py-0.5 font-medium text-amber-900"
+            title={`${how}. Fora do normal (${formatAverage(AVERAGE_MIN)} a ${formatAverage(AVERAGE_MAX)}): confira o km ou os litros, ou se o tanque foi mesmo completado.`}
           >
-            {formatAverage(ran / Number(e.liters))}
+            {formatAverage(avg)}
           </span>
         ) : (
-          "—"
+          <span className="font-medium text-navy-900" title={how}>
+            {formatAverage(avg)}
+          </span>
         );
       },
     },

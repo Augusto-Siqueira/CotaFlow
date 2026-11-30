@@ -40,8 +40,17 @@ export function fuelAverages(entries: FuelEntry[]): Map<string, number> {
  * abastecimento que fecha o intervalo -> km rodados e litros colocados nele.
  * A média de um período é a soma dos km ÷ a soma dos litros dos intervalos.
  */
-export function fuelIntervals(entries: FuelEntry[]): Map<string, { km: number; liters: number }> {
-  const out = new Map<string, { km: number; liters: number }>();
+export interface FuelInterval {
+  km: number;
+  liters: number;
+  /** Data do tanque cheio anterior (início do intervalo). */
+  fromAt: string;
+  /** Abastecimentos no intervalo (parciais + o tanque cheio que fecha). */
+  count: number;
+}
+
+export function fuelIntervals(entries: FuelEntry[]): Map<string, FuelInterval> {
+  const out = new Map<string, FuelInterval>();
   const groups = new Map<string, FuelEntry[]>();
   for (const e of entries) {
     const k = `${e.plate}|${e.fuel_type}`;
@@ -51,19 +60,27 @@ export function fuelIntervals(entries: FuelEntry[]): Map<string, { km: number; l
     list.sort((a, b) => a.fueled_at.localeCompare(b.fueled_at) || a.odometer_km - b.odometer_km);
     let lastFull: FuelEntry | null = null;
     let litersSince = 0;
+    let countSince = 0;
     for (const e of list) {
       litersSince += Number(e.liters);
+      countSince++;
       if (!e.full_tank) continue;
       if (lastFull) {
         const km = e.odometer_km - lastFull.odometer_km;
-        if (km > 0 && litersSince > 0) out.set(e.id, { km, liters: litersSince });
+        if (km > 0 && litersSince > 0) out.set(e.id, { km, liters: litersSince, fromAt: lastFull.fueled_at, count: countSince });
       }
       lastFull = e;
       litersSince = 0;
+      countSince = 0;
     }
   }
   return out;
 }
+
+/** Faixa normal da média de diesel (km/l); fora dela, a tela pede conferência. */
+export const AVERAGE_MIN = 1.5;
+export const AVERAGE_MAX = 4.5;
+export const averageOutOfRange = (avg: number) => avg < AVERAGE_MIN || avg > AVERAGE_MAX;
 
 export function formatLiters(n: number): string {
   return Number(n).toLocaleString("pt-BR", { maximumFractionDigits: 2 });
