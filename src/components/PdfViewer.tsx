@@ -26,7 +26,12 @@ export function PdfViewer({ url, onLoaded }: { url: string; onLoaded?: (pages: n
     (async () => {
       try {
         const res = await fetch(url);
-        if (!res.ok) throw new Error((await res.text().catch(() => "")) || `erro ${res.status}`);
+        if (!res.ok) {
+          // Só mostra a mensagem quando é texto curto (a nossa); página de erro em HTML não.
+          const plain = (res.headers.get("content-type") ?? "").startsWith("text/plain");
+          const msg = plain ? (await res.text().catch(() => "")).slice(0, 200) : "";
+          throw new Error(msg || `Tente de novo em instantes (erro ${res.status}).`);
+        }
         const data = new Uint8Array(await res.arrayBuffer());
         const pdfjs = await loadPdfjs();
         const doc = await pdfjs.getDocument({ data }).promise;
