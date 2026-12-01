@@ -105,6 +105,31 @@ export function Plate({ plate }: { plate: string }) {
   return <PlateBadge plate={plate} />;
 }
 
+/** Filtro rápido por placa dedicada ou SPOT (clicar de novo tira o filtro). */
+export const SPOT_FILTER = "spot";
+export function PlateFilter({ plates, value, onChange, className = "" }: { plates: string[]; value: string | null; onChange: (v: string | null) => void; className?: string }) {
+  const chip = (on: boolean) =>
+    `rounded-md p-0.5 transition-colors ${on ? "bg-brand-100 ring-2 ring-brand-600" : "hover:bg-navy-100"}`;
+  return (
+    <div className={`flex flex-wrap items-center gap-1 ${className}`} role="group" aria-label="Filtrar por placa">
+      {plates.map((p) => (
+        <button key={p} type="button" aria-pressed={value === p} title={value === p ? "Tirar o filtro" : `Só a placa ${p}`} className={chip(value === p)} onClick={() => onChange(value === p ? null : p)}>
+          <PlateBadge plate={p} />
+        </button>
+      ))}
+      <button
+        type="button"
+        aria-pressed={value === SPOT_FILTER}
+        title={value === SPOT_FILTER ? "Tirar o filtro" : "Só as viagens spot"}
+        onClick={() => onChange(value === SPOT_FILTER ? null : SPOT_FILTER)}
+        className={`rounded-md border px-2.5 py-1.5 text-xs font-semibold uppercase tracking-wide transition-colors ${value === SPOT_FILTER ? "border-brand-600 bg-brand-700 text-white" : "border-kmbt text-navy-700 hover:bg-navy-100"}`}
+      >
+        Spot
+      </button>
+    </div>
+  );
+}
+
 /** Marcador de lado do saldo: cor + rótulo (nunca só a cor). */
 export function SideDot({ v }: { v: number }) {
   const f = favor(v);

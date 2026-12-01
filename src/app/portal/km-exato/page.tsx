@@ -10,7 +10,7 @@ import { DataTable, type Column } from "@/components/DataTable";
 import { Modal } from "@/components/Modal";
 import { PortalProofs } from "@/components/portal/PortalProofs";
 import { PortalProofEmail } from "@/components/portal/PortalProofEmail";
-import { MonthPicker, Panel, Pill, Plate, Signed } from "@/components/km/KmUi";
+import { MonthPicker, Panel, Pill, Plate, PlateFilter, SPOT_FILTER, Signed } from "@/components/km/KmUi";
 import { ProdCard, SaldoCard } from "@/components/km/KmCards";
 import { KmReport } from "@/components/km/KmReport";
 
@@ -147,6 +147,7 @@ export default function PortalKmPage() {
   const [mesSel, setMes] = useState<string | null>(null);
   const [vf, setVf] = useState<"aberta" | "fechada" | "todas">("fechada");
   const [q, setQ] = useState("");
+  const [pf, setPf] = useState<string | null>(null); // placa dedicada ou "spot"
   const [cf, setCf] = useState<"aguardando" | "entregue">("entregue");
   const [open, setOpen] = useState<string | null>(null);
 
@@ -185,7 +186,7 @@ export default function PortalKmPage() {
     );
   }
 
-  const trips = T.filter((t) => vf === "todas" || t.status === vf).filter((t) => {
+  const trips = T.filter((t) => vf === "todas" || t.status === vf).filter((t) => !pf || (pf === SPOT_FILTER ? t.modo === "spot" : t.placa === pf)).filter((t) => {
     const qq = q.trim().toUpperCase();
     return !qq || (t.placa + " " + t.dst + " " + t.entregas.map((e) => (e.nf || "") + " " + (e.cte || "")).join(" ")).toUpperCase().includes(qq);
   });
@@ -262,7 +263,8 @@ export default function PortalKmPage() {
                 <button key={v} type="button" className={seg(vf === v)} onClick={() => setVf(v)}>{l}</button>
               ))}
             </div>
-            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Placa, destino, NF ou CT-e" aria-label="Buscar viagens" className="ml-auto w-full max-w-xs rounded-lg border border-navy-300 px-3 py-2 text-sm text-navy-900" />
+            <PlateFilter plates={E.frota().map((f) => f.placa)} value={pf} onChange={setPf} className="min-w-0 flex-1" />
+            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Placa, destino, NF ou CT-e" aria-label="Buscar viagens" className="w-full rounded-lg border border-navy-300 px-3 py-2 text-sm text-navy-900 sm:w-60" />
           </div>
           {trips.length ? <DataTable rows={trips.slice(0, 200)} columns={tripCols} rowKey={(t) => t.id} /> : <p className="py-10 text-center text-sm text-navy-500">Nenhuma viagem encontrada.</p>}
           {trips.length > 200 && <p className="mt-3 text-xs text-navy-500">Mostrando 200 de {trips.length}. Use a busca.</p>}
