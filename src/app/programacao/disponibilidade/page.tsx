@@ -11,9 +11,10 @@ import { loadingStatusBadge, loadingStatusLabel } from "@/lib/loadingStatus";
 
 // Disponibilidade de motoristas, caminhões e carretas num dia.
 // Ocupado = está numa carga do dia que ainda não foi entregue (Programado,
-// Carregando ou Em viagem), ou numa carga de dia anterior que ainda está
-// Carregando/Em viagem (não voltou). Caminhão e carreta na oficina também
-// ficam indisponíveis. O resto está disponível.
+// Carregando ou Em viagem), numa carga de dia anterior que ainda está
+// Carregando/Em viagem (não voltou), ou já tem carga Programada para um dia
+// seguinte (não pode ser escalado de novo). Caminhão e carreta na oficina
+// também ficam indisponíveis. O resto está disponível.
 
 const FREE_WINDOW_DAYS = 30;
 
@@ -69,11 +70,19 @@ function dm(iso: string): string {
   const [, m, d] = iso.slice(0, 10).split("-");
   return `${d}/${m}`;
 }
-const driverKey = (s: string | null | undefined) => (s ?? "").trim().toLowerCase();
+// Motorista na carga é o apelido (ou o nome); compara sem acento e sem espaço sobrando.
+const driverKey = (s: string | null | undefined) =>
+  (s ?? "")
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
 const kindLabel = (k: string) => FLEET_KINDS.find((x) => x.value === k)?.label ?? k;
 
 /** Motivo de estar ocupado, a partir da carga. */
 function busyText(l: Load, date: string): string {
+  if (l.schedule_date > date) return `Programado para ${dm(l.schedule_date)}${l.loading_time ? ` · ${l.loading_time.slice(0, 5)}` : ""}`;
   if (l.schedule_date < date) return `${loadingStatusLabel(l.status)} desde ${dm(l.schedule_date)}`;
   return `${loadingStatusLabel(l.status)}${l.loading_time ? ` · ${l.loading_time.slice(0, 5)}` : ""}`;
 }
@@ -105,6 +114,8 @@ export default function DisponibilidadePage() {
       supabase.from("loading_schedules").select(cols).eq("schedule_date", date),
       // Cargas de dias anteriores que ainda não voltaram.
       supabase.from("loading_schedules").select(cols).lt("schedule_date", date).in("status", ["carregando", "em_viagem"]),
+      // Cargas já programadas para os dias seguintes.
+      supabase.from("loading_schedules").select(cols).gt("schedule_date", date).eq("status", "programado").order("schedule_date").limit(1000),
       // Entregues recentes: para o "livre desde".
       supabase
         .from("loading_schedules")
@@ -118,9 +129,9 @@ export default function DisponibilidadePage() {
         .from("maintenance_orders")
         .select("plate, entry_at, maintenance_workshops(name)")
         .is("exit_at", null),
-    ]).then(([dr, fu, day, open, done, mo]) => {
+    ]).then(([dr, fu, day, open, future, done, mo]) => {
       if (!alive) return;
-      const err = [dr, fu, day, open, done, mo].find((r) => r.error)?.error?.message ?? null;
+      const err = [dr, fu, day, open, future, done, mo].find((r) => r.error)?.error?.message ?? null;
       const workshop = new Map<string, Workshop>();
       for (const o of (mo.data ?? []) as unknown as { plate: string; entry_at: string; maintenance_workshops: { name: string } | null }[]) {
         workshop.set(normalizePlate(o.plate), {
@@ -133,7 +144,12 @@ export default function DisponibilidadePage() {
         date,
         drivers: (dr.data ?? []) as Driver[],
         units: (fu.data ?? []) as Unit[],
-        loads: [...((day.data ?? []) as Load[]), ...((open.data ?? []) as Load[]), ...((done.data ?? []) as Load[])],
+        loads: [
+          ...((day.data ?? []) as Load[]),
+          ...((open.data ?? []) as Load[]),
+          ...((future.data ?? []) as Load[]),
+          ...((done.data ?? []) as Load[]),
+        ],
         workshop,
         error: err,
       });
@@ -150,13 +166,19 @@ export default function DisponibilidadePage() {
     // Ocupação e último dia livre por motorista e por placa.
     const busyBy = new Map<string, Load>();
     const freeBy = new Map<string, string>();
+    // Qual carga mostrar quando há mais de uma: a do dia, depois a de dia
+    // anterior que não voltou (a mais recente), depois a futura mais próxima.
+    const rank = (l: Load) => (l.schedule_date === date ? 0 : l.schedule_date < date ? 1 : 2);
+    const better = (a: Load, b: Load) =>
+      rank(a) !== rank(b) ? rank(a) < rank(b) : rank(a) === 2 ? a.schedule_date < b.schedule_date : a.schedule_date > b.schedule_date;
     const mark = (key: string, l: Load) => {
       if (!key) return;
-      const active = l.status !== "entregue" && (l.schedule_date === date || l.status !== "programado");
+      const active =
+        l.status !== "entregue" &&
+        (l.schedule_date === date || l.status !== "programado" || (l.schedule_date > date && l.status === "programado"));
       if (active) {
-        // Vale a carga mais recente (a do dia, se houver).
         const cur = busyBy.get(key);
-        if (!cur || cur.schedule_date < l.schedule_date) busyBy.set(key, l);
+        if (!cur || better(l, cur)) busyBy.set(key, l);
       } else if (l.status === "entregue") {
         const when = (l.delivered_at ? toIsoDate(new Date(l.delivered_at)) : l.schedule_date).slice(0, 10);
         const cur = freeBy.get(key);
@@ -171,15 +193,24 @@ export default function DisponibilidadePage() {
 
     const driverRows: Row[] = data.drivers.map((d) => {
       const nick = d.nickname?.trim() || null;
-      const key = "d:" + driverKey(nick ?? d.name);
+      // A carga pode ter o apelido ou o nome (cargas antigas, troca de apelido): vale qualquer um.
+      const keys = [...new Set(["d:" + driverKey(nick ?? d.name), "d:" + driverKey(d.name)])];
+      let busy: Load | null = null;
+      let freeSince: string | null = null;
+      for (const k of keys) {
+        const b = busyBy.get(k);
+        if (b && (!busy || better(b, busy))) busy = b;
+        const f = freeBy.get(k);
+        if (f && (!freeSince || f > freeSince)) freeSince = f;
+      }
       return {
         key: d.id,
         title: nick ?? d.name,
         sub: nick && nick.toLowerCase() !== d.name.trim().toLowerCase() ? d.name : undefined,
         search: `${d.name} ${nick ?? ""}`.toLowerCase(),
-        busy: busyBy.get(key) ?? null,
+        busy,
         workshop: null,
-        freeSince: freeBy.get(key) ?? null,
+        freeSince,
       };
     });
     const unitRow = (u: Unit): Row => {
@@ -207,7 +238,7 @@ export default function DisponibilidadePage() {
     <div className="mx-auto w-full max-w-screen-2xl flex-1 px-6 py-10">
       <h1 className="text-xl font-semibold text-navy-900">Disponibilidade</h1>
       <p className="mt-1 text-sm text-navy-500">
-        Motoristas, caminhões e carretas livres no dia: sem carga programada, carregando ou em viagem.
+        Motoristas, caminhões e carretas livres no dia: sem carga no dia, sem viagem em andamento e sem carga já programada para os próximos dias.
       </p>
 
       <div className="mt-6 flex flex-wrap items-center gap-2">
