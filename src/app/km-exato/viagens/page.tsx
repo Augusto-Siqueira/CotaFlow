@@ -7,7 +7,7 @@ import type { KmTrip } from "@/lib/kmExato/engine";
 import { dBR, km, skm, ton } from "@/lib/kmExato/format";
 import { buttonClasses } from "@/components/Button";
 import { DataTable, type Column } from "@/components/DataTable";
-import { KmPage, Panel, Pill, Plate, Signed } from "@/components/km/KmUi";
+import { KmPage, Panel, Pill, Plate, PlateFilter, SPOT_FILTER, Signed } from "@/components/km/KmUi";
 import { TripDialogs, type TripDialog } from "@/components/km/KmTripModals";
 
 // KM Exato · Viagens: abrir no carregamento, fechar na volta com o odômetro.
@@ -37,6 +37,7 @@ export default function KmViagensPage() {
   const counts = useTabCounts(E);
   const [vf, setVf] = useState<Filter>("aberta");
   const [q, setQ] = useState("");
+  const [pf, setPf] = useState<string | null>(null); // placa dedicada ou "spot"
   const [dialog, setDialog] = useState<TripDialog>(null);
 
   const all = useMemo(() => (E ? E.trips() : []), [E]);
@@ -52,10 +53,11 @@ export default function KmViagensPage() {
     const qq = q.trim().toUpperCase();
     return all.filter((t) => {
       if (vf !== "todas" && t.status !== vf) return false;
+      if (pf && (pf === SPOT_FILTER ? t.modo !== "spot" : t.placa !== pf)) return false;
       if (qq && (t.placa + " " + t.dst + " " + t.entregas.map((e) => (e.nf || "") + " " + (e.cte || "")).join(" ")).toUpperCase().indexOf(qq) < 0) return false;
       return true;
     });
-  }, [all, vf, q]);
+  }, [all, vf, q, pf]);
   const shown = list.slice(0, 200);
 
   const columns: Column<KmTrip>[] = [
@@ -134,13 +136,14 @@ export default function KmViagensPage() {
               </button>
             ))}
           </div>
+          {E && <PlateFilter plates={E.frota().map((f) => f.placa)} value={pf} onChange={setPf} className="min-w-0 flex-1" />}
           <input
             type="search"
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Placa, destino, NF ou CT-e"
             aria-label="Buscar viagens"
-            className="ml-auto w-full max-w-xs rounded-lg border border-navy-300 px-3 py-2 text-sm text-navy-900 outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500"
+            className="w-full rounded-lg border border-navy-300 px-3 py-2 text-sm text-navy-900 outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500 sm:w-60"
           />
         </div>
         {shown.length === 0 ? (
