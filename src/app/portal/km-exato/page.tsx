@@ -114,7 +114,7 @@ function TripModal({ t, E, onClose }: { t: KmTrip; E: KmEngine; onClose: () => v
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
                   <thead className="text-xs text-navy-500">
-                    <tr><th className="py-1 pr-3 font-medium">Cliente / destino</th><th className="py-1 pr-3 font-medium">NF</th><th className="py-1 pr-3 font-medium">CT-e</th><th className="py-1 pr-3 text-right font-medium">Peso</th>{comKm && <th className="py-1 pr-3 text-right font-medium">Km faturado</th>}<th className="py-1 pr-3 font-medium">Situação</th><th className="py-1 font-medium">Comprovante</th></tr>
+                    <tr><th className="py-1 pr-3 font-medium">Cliente / destino</th><th className="py-1 pr-3 font-medium">NF</th><th className="py-1 pr-3 font-medium">CT-e</th><th className="py-1 pr-3 text-right font-medium">Peso</th>{comKm && <th className="whitespace-nowrap py-1 pr-3 text-right font-medium">Km faturado</th>}<th className="py-1 pr-3 font-medium">Situação</th><th className="py-1 font-medium">Comprovante</th></tr>
                   </thead>
                   <tbody className="divide-y divide-navy-100">
                     {es.map((e) => (
