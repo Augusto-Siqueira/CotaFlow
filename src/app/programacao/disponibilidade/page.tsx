@@ -10,10 +10,9 @@ import { FLEET_KINDS, normalizePlate } from "@/lib/fleet";
 import { loadingStatusBadge, loadingStatusLabel } from "@/lib/loadingStatus";
 
 // Disponibilidade de motoristas, caminhões e carretas num dia.
-// Ocupado = está numa carga do dia que ainda não foi entregue (Programado,
-// Carregando ou Em viagem), numa carga de dia anterior que ainda está
-// Carregando/Em viagem (não voltou), ou já tem carga Programada para um dia
-// seguinte (não pode ser escalado de novo). Caminhão e carreta na oficina
+// Ocupado = está em qualquer carga que ainda não foi entregue: do dia, de dia
+// anterior (Programado, Carregando ou Em viagem: não voltou ou o status ficou
+// para trás) ou já programada para um dia seguinte (não pode ser escalado de novo). Caminhão e carreta na oficina
 // também ficam indisponíveis. O resto está disponível.
 
 const FREE_WINDOW_DAYS = 30;
@@ -112,8 +111,8 @@ export default function DisponibilidadePage() {
       supabase.from("fleet_units").select("plate, kind, agregado_id").order("plate"),
       // Cargas do dia (qualquer status).
       supabase.from("loading_schedules").select(cols).eq("schedule_date", date),
-      // Cargas de dias anteriores que ainda não voltaram.
-      supabase.from("loading_schedules").select(cols).lt("schedule_date", date).in("status", ["carregando", "em_viagem"]),
+      // Cargas de dias anteriores ainda não entregues (inclusive as que ficaram como Programado).
+      supabase.from("loading_schedules").select(cols).lt("schedule_date", date).in("status", ["programado", "carregando", "em_viagem"]),
       // Cargas já programadas para os dias seguintes.
       supabase.from("loading_schedules").select(cols).gt("schedule_date", date).eq("status", "programado").order("schedule_date").limit(1000),
       // Entregues recentes: para o "livre desde".
@@ -173,10 +172,7 @@ export default function DisponibilidadePage() {
       rank(a) !== rank(b) ? rank(a) < rank(b) : rank(a) === 2 ? a.schedule_date < b.schedule_date : a.schedule_date > b.schedule_date;
     const mark = (key: string, l: Load) => {
       if (!key) return;
-      const active =
-        l.status !== "entregue" &&
-        (l.schedule_date === date || l.status !== "programado" || (l.schedule_date > date && l.status === "programado"));
-      if (active) {
+      if (l.status !== "entregue") {
         const cur = busyBy.get(key);
         if (!cur || better(l, cur)) busyBy.set(key, l);
       } else if (l.status === "entregue") {
@@ -238,7 +234,7 @@ export default function DisponibilidadePage() {
     <div className="mx-auto w-full max-w-screen-2xl flex-1 px-6 py-10">
       <h1 className="text-xl font-semibold text-navy-900">Disponibilidade</h1>
       <p className="mt-1 text-sm text-navy-500">
-        Motoristas, caminhões e carretas livres no dia: sem carga no dia, sem viagem em andamento e sem carga já programada para os próximos dias.
+        Motoristas, caminhões e carretas livres no dia: sem nenhuma carga em aberto (programada, carregando ou em viagem), de qualquer data.
       </p>
 
       <div className="mt-6 flex flex-wrap items-center gap-2">
