@@ -1,4 +1,4 @@
-import { KmEngine, r2, type KmState, type KmTrip } from "./engine";
+import { KmEngine, kmPorEntrega, r2, type KmState, type KmTrip } from "./engine";
 
 // KM Exato no portal do cliente (Btech). O servidor calcula com os dados
 // completos e manda só o recorte que a Btech vê no app original:
@@ -7,6 +7,7 @@ import { KmEngine, r2, type KmState, type KmTrip } from "./engine";
 //    o app fazia para quem só consulta);
 //  - sem motivos de desvio, histórico de alterações e nomes da equipe;
 //  - sem observações de acertos; sem viagens canceladas.
+// O km faturado de cada entrega (rateio pelo frete do CT-e) vai pronto, em km.
 
 /** Empresas do portal (como na Programação) que enxergam o KM Exato. */
 export function isBtechClient(clientName: string) {
@@ -23,7 +24,9 @@ export function sanitizeForPortal(E: KmEngine): PortalPayload {
   const S = E.S;
   const trips: KmTrip[] = E.trips()
     .filter((t) => t.status !== "cancelada")
-    .map((t) => ({
+    .map((t) => {
+      const kmRat = kmPorEntrega(t);
+      return {
       id: t.id,
       hist: t.hist,
       placa: t.placa,
@@ -64,12 +67,14 @@ export function sanitizeForPortal(E: KmEngine): PortalPayload {
         cte: e.cte,
         peso: e.peso,
         freteCte: null,
+        kmRat: kmRat ? kmRat[e.id] ?? null : null,
         entregue: e.entregue,
         comp: { env: Boolean(e.comp?.env), em: e.comp?.env ? e.comp?.em ?? null : null },
         // Só o necessário para abrir as fotos pela rota /api/portal/foto.
         ...(e.proof ? { proof: { id: e.proof.id, scheduleId: "", destination: "", at: e.proof.at, photos: e.proof.photos, emailedAt: null } } : {}),
       })),
-    }));
+      };
+    });
   return {
     state: {
       cfg: {

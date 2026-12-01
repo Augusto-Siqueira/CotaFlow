@@ -41,6 +41,8 @@ export interface KmDelivery {
   proof?: { id: string; scheduleId: string; destination: string; at: string; photos: number; emailedAt: string | null };
   /** Entregue preenchido pela data do comprovante (não lançado à mão). */
   entregueAuto?: boolean;
+  /** Portal: parte do km faturado desta entrega (rateio pelo frete do CT-e). */
+  kmRat?: number | null;
 }
 export interface KmTripDoc {
   placa: string;
@@ -565,4 +567,31 @@ export function rkey(list: (string | null | undefined)[]) {
 
 export function fmtKm(v: number | null | undefined) {
   return v == null || !isFinite(v) ? "—" : v.toLocaleString("pt-BR", { maximumFractionDigits: 0 });
+}
+
+/**
+ * Km faturado da viagem dividido entre as entregas na proporção do frete peso
+ * do CT-e. Inteiros que somam o km faturado. É rateio do faturamento: o ERP divide o frete pelo peso, então não
+ * é a distância até cada cidade. Sem o frete de todas as entregas: null.
+ */
+export function kmPorEntrega(t: Pick<KmTrip, "kmFat" | "entregas">): Record<string, number> | null {
+  const es = t.entregas || [];
+  const total = Math.round(+(t.kmFat ?? 0));
+  if (!es.length || !(total > 0)) return null;
+  if (es.length === 1) return { [es[0].id]: total };
+  if (es.some((e) => !(+(e.freteCte ?? 0) > 0))) return null;
+  const soma = es.reduce((a, e) => a + +(e.freteCte ?? 0), 0);
+  const raw = es.map((e) => (total * +(e.freteCte ?? 0)) / soma);
+  const out = raw.map(Math.floor);
+  let falta = total - out.reduce((a, b) => a + b, 0);
+  raw
+    .map((v, i) => ({ i, r: v - Math.floor(v) }))
+    .sort((a, b) => b.r - a.r)
+    .forEach(({ i }) => {
+      if (falta > 0) {
+        out[i]++;
+        falta--;
+      }
+    });
+  return Object.fromEntries(es.map((e, i) => [e.id, out[i]]));
 }

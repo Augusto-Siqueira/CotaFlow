@@ -49,6 +49,8 @@ function ProofLinks({ e }: { e: KmTrip["entregas"][number] }) {
 function TripModal({ t, E, onClose }: { t: KmTrip; E: KmEngine; onClose: () => void }) {
   const es = t.entregas || [];
   const pes = es.reduce((a, e) => a + (+(e.peso ?? 0) || 0), 0);
+  // Km faturado de cada entrega (rateio pelo frete do CT-e, calculado no servidor).
+  const comKm = es.length > 1 && es.every((e) => e.kmRat != null);
   const kv: [string, React.ReactNode][] = t.ctl
     ? [
         ["Km estimado", km(t.kmRota)],
@@ -112,7 +114,7 @@ function TripModal({ t, E, onClose }: { t: KmTrip; E: KmEngine; onClose: () => v
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
                   <thead className="text-xs text-navy-500">
-                    <tr><th className="py-1 pr-3 font-medium">Cliente / destino</th><th className="py-1 pr-3 font-medium">NF</th><th className="py-1 pr-3 font-medium">CT-e</th><th className="py-1 pr-3 text-right font-medium">Peso</th><th className="py-1 pr-3 font-medium">Situação</th><th className="py-1 font-medium">Comprovante</th></tr>
+                    <tr><th className="py-1 pr-3 font-medium">Cliente / destino</th><th className="py-1 pr-3 font-medium">NF</th><th className="py-1 pr-3 font-medium">CT-e</th><th className="py-1 pr-3 text-right font-medium">Peso</th>{comKm && <th className="py-1 pr-3 text-right font-medium">Km faturado</th>}<th className="py-1 pr-3 font-medium">Situação</th><th className="py-1 font-medium">Comprovante</th></tr>
                   </thead>
                   <tbody className="divide-y divide-navy-100">
                     {es.map((e) => (
@@ -121,12 +123,28 @@ function TripModal({ t, E, onClose }: { t: KmTrip; E: KmEngine; onClose: () => v
                         <td className="py-1.5 pr-3 font-mono">{e.nf || "—"}</td>
                         <td className="py-1.5 pr-3 font-mono">{e.cte || "—"}</td>
                         <td className="py-1.5 pr-3 text-right">{ton(+(e.peso ?? 0) || 0)}</td>
+                        {comKm && <td className="py-1.5 pr-3 text-right font-mono">{km(e.kmRat)}</td>}
                         <td className="py-1.5 pr-3"><EntregaSituacao e={e} /></td>
                         <td className="py-1.5"><ProofLinks e={e} /></td>
                       </tr>
                     ))}
                   </tbody>
+                  {comKm && (
+                    <tfoot>
+                      <tr className="border-t-2 border-navy-200 font-semibold">
+                        <td className="py-1.5 pr-3 text-navy-900" colSpan={3}>Total</td>
+                        <td className="py-1.5 pr-3 text-right">{ton(pes)}</td>
+                        <td className="py-1.5 pr-3 text-right font-mono">{km(es.reduce((a, e) => a + (e.kmRat ?? 0), 0))}</td>
+                        <td colSpan={2} />
+                      </tr>
+                    </tfoot>
+                  )}
                 </table>
+                {comKm && (
+                  <p className="mt-2 text-xs text-navy-500">
+                    Km faturado de cada entrega: o km faturado da viagem dividido entre as entregas na proporção do frete peso de cada CT-e. Mostra quanto do km cobrado cada CT-e representa; não é a distância até a cidade.
+                  </p>
+                )}
               </div>
             ) : (
               <p className="text-sm text-navy-500">Sem entregas.</p>
