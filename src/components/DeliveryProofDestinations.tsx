@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { photoDownloadUrl, photoUrl } from "@/lib/photos";
-import { PROOF_EMAIL_CC, buildProofEmail, formatKg, parseEmailList, parseKg, proofEmailDraft } from "@/lib/deliveryProof";
+import { buildProofEmail, formatKg, parseEmailList, parseKg, proofEmailCc, proofEmailDraft } from "@/lib/deliveryProof";
 import { splitDestinations } from "@/components/Destinations";
 import { Modal } from "@/components/Modal";
 import { buttonClasses } from "@/components/Button";
@@ -161,6 +161,7 @@ export function ProofModal({
   const [mailNote, setMailNote] = useState<string | null>(null);
   // E-mail para comprovantes do cliente da carga (cadastro de clientes).
   const [mailTo, setMailTo] = useState<string[]>([]);
+  const [mailCcClient, setMailCcClient] = useState<string | null>(null); // cópias do cadastro do cliente
   // Envio direto pelo CotaFlow (Gmail), com as fotos anexadas.
   const [compose, setCompose] = useState<{ to: string; subject: string; text: string } | null>(null);
   const [sending, setSending] = useState(false);
@@ -214,12 +215,15 @@ export function ProofModal({
       if (!name) return;
       const { data: rows } = await supabase
         .from("clients")
-        .select("name, trade_name, proof_email")
+        .select("name, trade_name, proof_email, proof_email_cc")
         .or(`trade_name.eq."${name.replace(/"/g, "")}",name.eq."${name.replace(/"/g, "")}"`);
-      const found = ((rows ?? []) as { name: string; trade_name: string | null; proof_email: string | null }[]).find(
+      const found = ((rows ?? []) as { name: string; trade_name: string | null; proof_email: string | null; proof_email_cc: string | null }[]).find(
         (c) => (c.trade_name ?? "").trim() === name || c.name.trim() === name
       );
-      if (!cancelled) setMailTo(parseEmailList(found?.proof_email));
+      if (!cancelled) {
+        setMailTo(parseEmailList(found?.proof_email));
+        setMailCcClient(found?.proof_email_cc ?? null);
+      }
     })();
     return () => {
       cancelled = true;
@@ -428,7 +432,7 @@ export function ProofModal({
 
   async function sendByEmail() {
     if (!proof) return;
-    const mail = buildProofEmail({ ...proof, destination }, mailLinks, mailTo);
+    const mail = buildProofEmail({ ...proof, destination }, mailLinks, mailTo, proofEmailCc(mailCcClient, mailTo));
     // Copia o corpo formatado (link clicável) e abre o e-mail novo só com o
     // assunto: o usuário cola o corpo com Ctrl+V.
     try {
@@ -639,7 +643,7 @@ export function ProofModal({
               <p className="mt-1 text-xs text-amber-700">Este cliente não tem e-mail para comprovantes no cadastro: digite o destinatário.</p>
             )}
           </div>
-          <p className="text-xs text-navy-500">Cópia: {PROOF_EMAIL_CC.join(", ")}</p>
+          <p className="text-xs text-navy-500">Cópia: {proofEmailCc(mailCcClient, parseEmailList(compose.to)).join(", ")}</p>
           <div>
             <label htmlFor="pe-subject" className="mb-1 block text-xs font-medium text-navy-600">
               Assunto
@@ -734,7 +738,7 @@ export function ProofModal({
               disabled={Boolean(compose)}
               title={
                 mailTo.length > 0
-                  ? `Envia com as fotos anexadas para ${mailTo.join(", ")} (cópia: ${PROOF_EMAIL_CC.join(", ")})`
+                  ? `Envia com as fotos anexadas para ${mailTo.join(", ")} (cópia: ${proofEmailCc(mailCcClient, mailTo).join(", ")})`
                   : "Envia com as fotos anexadas (cliente sem e-mail para comprovantes no cadastro: digite o destinatário)"
               }
               className={buttonClasses("soft")}

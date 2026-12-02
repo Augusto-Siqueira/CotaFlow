@@ -1,11 +1,12 @@
 import { createTransport } from "nodemailer";
 import { requireRole, supabaseAdmin } from "@/lib/supabaseAdmin";
-import { PROOF_EMAIL_CC, parseEmailList, proofEmailDraft } from "@/lib/deliveryProof";
+import { parseEmailList, proofEmailCc, proofEmailDraft } from "@/lib/deliveryProof";
 
 export const runtime = "nodejs";
 
 // Envia o comprovante de entrega por e-mail pelo Gmail da empresa, com as fotos
-// do canhoto e do ticket ANEXADAS, e cópia fixa para o atendimento.
+// do canhoto e do ticket ANEXADAS, e cópia para o atendimento mais as cópias
+// do cadastro do cliente (proof_email_cc).
 // Configuração no servidor (Railway, serviço do site): GMAIL_USER e
 // GMAIL_APP_PASSWORD (senha de app do Google, nunca a senha normal da conta).
 const STAFF = ["admin", "comercial", "logistica", "manutencao", "abastecimento"];
@@ -15,14 +16,15 @@ const STAFF = ["admin", "comercial", "logistica", "manutencao", "abastecimento"]
 // do cliente (não escolhe destinatário) e com o assunto/texto padrão.
 type Admin = ReturnType<typeof supabaseAdmin>;
 
-async function clientProofEmails(admin: Admin, clientName: string): Promise<string[]> {
+/** E-mails do cadastro do cliente da carga: destinatários e cópias. */
+async function clientProofEmails(admin: Admin, clientName: string): Promise<{ to: string[]; cc: string | null }> {
   const name = clientName.trim();
-  if (!name) return [];
-  const { data } = await admin.from("clients").select("name, trade_name, proof_email");
-  const found = ((data ?? []) as { name: string; trade_name: string | null; proof_email: string | null }[]).find(
+  if (!name) return { to: [], cc: null };
+  const { data } = await admin.from("clients").select("name, trade_name, proof_email, proof_email_cc");
+  const found = ((data ?? []) as { name: string; trade_name: string | null; proof_email: string | null; proof_email_cc: string | null }[]).find(
     (c) => (c.trade_name ?? "").trim() === name || c.name.trim() === name
   );
-  return parseEmailList(found?.proof_email);
+  return { to: parseEmailList(found?.proof_email), cc: found?.proof_email_cc ?? null };
 }
 
 async function portalCanSee(admin: Admin, userId: string, clientName: string) {
@@ -41,7 +43,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   if (!proof || (auth.user.app_metadata?.role === "cliente" && !(await portalCanSee(admin, auth.user.id, clientName)))) {
     return Response.json({ error: "Comprovante não encontrado." }, { status: 404 });
   }
-  const to = await clientProofEmails(admin, clientName);
+  const { to, cc: clientCc } = await clientProofEmails(admin, clientName);
   const { data: last } = await admin
     .from("delivery_proof_emails")
     .select("sent_at, to_addresses, manual")
@@ -50,7 +52,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     .limit(1)
     .maybeSingle();
   return Response.json(
-    { to, cc: PROOF_EMAIL_CC.filter((c) => !to.includes(c)), lastSent: last ?? null, configured: Boolean(process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD) },
+    { to, cc: proofEmailCc(clientCc, to), lastSent: last ?? null, configured: Boolean(process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD) },
     { headers: { "Cache-Control": "no-store" } }
   );
 }
@@ -103,13 +105,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     .maybeSingle();
   if (!proof) return Response.json({ error: "Comprovante não encontrado." }, { status: 404 });
 
+  // Cliente da carga: as cópias do cadastro valem para a equipe e para o portal.
+  const company = (proof.loading_schedules as unknown as { client_name: string } | null)?.client_name ?? "";
+  const registered = await clientProofEmails(admin, company);
   let to: string[];
   let subject: string;
   let text: string;
   if (isPortal) {
-    const company = (proof.loading_schedules as unknown as { client_name: string } | null)?.client_name ?? "";
     if (!(await portalCanSee(admin, auth.user.id, company))) return Response.json({ error: "Comprovante não encontrado." }, { status: 404 });
-    to = await clientProofEmails(admin, company);
+    to = registered.to;
     if (to.length === 0) {
       return Response.json({ error: "Esta empresa não tem e-mail de comprovantes cadastrado. Fale com a Transbochnia." }, { status: 400 });
     }
@@ -145,7 +149,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     });
   }
 
-  const cc = PROOF_EMAIL_CC.filter((c) => !to.includes(c));
+  const cc = proofEmailCc(registered.cc, to);
   let messageId: string | null = null;
   try {
     const transport = createTransport({ host: "smtp.gmail.com", port: 465, secure: true, auth: { user, pass } });

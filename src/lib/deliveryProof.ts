@@ -46,6 +46,23 @@ export function parseEmailList(value: string | null | undefined): string[] {
 /** Cópia de todo comprovante enviado pelo CotaFlow. */
 export const PROOF_EMAIL_CC = ["atendimento@transbochnia.com.br"];
 
+/**
+ * Cópia do e-mail do comprovante: a fixa (atendimento) mais as do cadastro do
+ * cliente ("E-mails em cópia dos comprovantes"), sem repetir e sem quem já está no Para.
+ */
+export function proofEmailCc(clientCc: string | null | undefined, to: string[]): string[] {
+  const seen = new Set(to.map((t) => t.toLowerCase()));
+  const out: string[] = [];
+  for (const c of [...PROOF_EMAIL_CC, ...parseEmailList(clientCc)]) {
+    const k = c.toLowerCase();
+    if (!seen.has(k)) {
+      seen.add(k);
+      out.push(c);
+    }
+  }
+  return out;
+}
+
 /** Assunto e texto do e-mail enviado pelo CotaFlow (as fotos vão anexadas). */
 export function proofEmailDraft(proof: ProofMailData): { subject: string; text: string } {
   const diff = Number(proof.unloaded_weight_kg) - Number(proof.invoice_weight_kg);
@@ -64,7 +81,7 @@ export function proofEmailDraft(proof: ProofMailData): { subject: string; text: 
   };
 }
 
-export function buildProofEmail(proof: ProofMailData, photoLinks: string[], to: string[] = []) {
+export function buildProofEmail(proof: ProofMailData, photoLinks: string[], to: string[] = [], cc: string[] = []) {
   const diff = Number(proof.unloaded_weight_kg) - Number(proof.invoice_weight_kg);
   const rows: [string, string][] = [
     ["Cliente", proof.client_name],
@@ -107,7 +124,8 @@ export function buildProofEmail(proof: ProofMailData, photoLinks: string[], to: 
   const composeUrl =
     "https://outlook.office.com/mail/deeplink/compose" +
     `?subject=${encodeURIComponent(subject)}` +
-    (to.length > 0 ? `&to=${encodeURIComponent(to.join(","))}` : "");
+    (to.length > 0 ? `&to=${encodeURIComponent(to.join(","))}` : "") +
+    (cc.length > 0 ? `&cc=${encodeURIComponent(cc.join(","))}` : "");
   return { subject, html, text, composeUrl };
 }
 

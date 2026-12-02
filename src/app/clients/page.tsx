@@ -27,6 +27,7 @@ interface Client {
   default_insurance_pct: number | null;
   pdf_layout: string;
   proof_email: string | null;
+  proof_email_cc: string | null;
   // Endereço e telefone: usados como destinatário no CIOT (migration 0081).
   street: string | null;
   number: string | null;
@@ -46,6 +47,7 @@ interface FormState {
   default_insurance_pct: string;
   pdf_layout: PdfLayout;
   proof_email: string;
+  proof_email_cc: string;
 }
 
 const emptyForm: FormState = {
@@ -56,6 +58,7 @@ const emptyForm: FormState = {
   default_insurance_pct: "",
   pdf_layout: "padrao",
   proof_email: "",
+  proof_email_cc: "",
 };
 
 export default function ClientsPage() {
@@ -153,6 +156,7 @@ export default function ClientsPage() {
           : "",
       pdf_layout: (client.pdf_layout as PdfLayout) ?? "padrao",
       proof_email: client.proof_email ?? "",
+      proof_email_cc: client.proof_email_cc ?? "",
     });
     setAddress({
       street: client.street ?? "",
@@ -230,6 +234,12 @@ export default function ClientsPage() {
         errors.proof_email = "Confira os e-mails (separe mais de um com ponto e vírgula).";
       }
     }
+    if (form.proof_email_cc.trim()) {
+      const parts = form.proof_email_cc.split(/[;,\s]+/).filter(Boolean);
+      if (parseEmailList(form.proof_email_cc).length !== parts.length) {
+        errors.proof_email_cc = "Confira os e-mails (separe mais de um com ponto e vírgula).";
+      }
+    }
     setFormErrors(errors);
     return Object.keys(errors).length === 0;
   }
@@ -255,6 +265,7 @@ export default function ClientsPage() {
       default_insurance_pct: insurancePct,
       pdf_layout: form.pdf_layout,
       proof_email: parseEmailList(form.proof_email).join("; ") || null,
+      proof_email_cc: parseEmailList(form.proof_email_cc).join("; ") || null,
       street: address.street.trim() || null,
       number: address.number.trim() || null,
       complement: address.complement.trim() || null,
@@ -530,6 +541,25 @@ export default function ClientsPage() {
                   O botão &quot;Enviar por e-mail&quot; do comprovante já abre com estes endereços. Mais de um: separe com ponto e vírgula.
                 </p>
                 {formErrors.proof_email && <p className="mt-1 text-xs text-red-600">{formErrors.proof_email}</p>}
+              </div>
+
+              <div className="sm:col-span-2">
+                <label htmlFor="proof_email_cc" className="mb-1 block text-sm font-medium text-navy-700">
+                  E-mails em cópia dos comprovantes <span className="font-normal text-navy-500">(opcional)</span>
+                </label>
+                <input
+                  id="proof_email_cc"
+                  type="text"
+                  inputMode="email"
+                  value={form.proof_email_cc}
+                  onChange={(e) => updateField("proof_email_cc", e.target.value)}
+                  className="w-full rounded-lg border border-navy-300 px-3 py-2 text-sm text-navy-900 outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500"
+                  placeholder="Ex: josimar.sales@transbochnia.com.br"
+                />
+                <p className="mt-1 text-xs text-navy-500">
+                  Vão em cópia nos comprovantes deste cliente, junto com atendimento@transbochnia.com.br. Mais de um: separe com ponto e vírgula.
+                </p>
+                {formErrors.proof_email_cc && <p className="mt-1 text-xs text-red-600">{formErrors.proof_email_cc}</p>}
               </div>
 
               <div className="sm:col-span-2 border-t border-navy-200 pt-4">
