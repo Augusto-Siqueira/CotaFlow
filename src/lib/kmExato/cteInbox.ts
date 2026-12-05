@@ -94,7 +94,12 @@ export function parseCteXml(xml: string): ParsedCte | ParsedCancel | null {
   const dest = block(cte, "dest");
   const receb = block(cte, "receb") ?? dest;
   const toma4 = block(ide, "toma4");
-  const cnpjs = [text(rem, "CNPJ"), text(exp, "CNPJ"), text(toma4, "CNPJ")].filter(Boolean);
+  // Tomador do frete: <toma3><toma> 0 remetente, 1 expedidor, 2 recebedor, 3 destinatário; ou <toma4> com o CNPJ.
+  // Coleta em terceiro (ex.: SI Group Crios Resinas, Rio Claro) para a Btech: remetente não é a Btech,
+  // mas a Btech (destinatária) é quem paga o frete.
+  const tomaCode = text(block(ide, "toma3"), "toma") || text(ide, "toma");
+  const tomador = toma4 ?? ({ "0": rem, "1": exp, "2": block(cte, "receb"), "3": dest } as Record<string, string | null>)[tomaCode] ?? null;
+  const cnpjs = [text(rem, "CNPJ"), text(exp, "CNPJ"), text(tomador, "CNPJ")].filter(Boolean);
 
   const vp = block(cte, "vPrest");
   const comps = blocks(vp, "Comp").map((c) => ({ n: text(c, "xNome"), v: num(text(c, "vComp")) }));
